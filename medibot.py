@@ -263,11 +263,8 @@ def append_followup_timing_question(
 
 
 def append_confidence_disclaimer(reply: str, triage: Optional[str]) -> str:
-    if triage == "emergency":
-        return reply
-    if CONFIDENCE_DISCLAIMER.lower() in reply.lower():
-        return reply
-    return f"{reply}\n\n{CONFIDENCE_DISCLAIMER}"
+    # Keep responses concise; avoid repeating the same disclaimer on every reply.
+    return reply
 
 
 @st.cache_resource
@@ -651,8 +648,8 @@ def warm_up_once():
 
 
 def main():
-    st.set_page_config(page_title="Ask Chatbot!", layout="centered")
-    st.title("Diabetic Retinopathy CHATBOT")
+    st.set_page_config(page_title="RetinoGuard", layout="centered")
+    st.title("RetinoGuard")
 
     warm_up_once()
 

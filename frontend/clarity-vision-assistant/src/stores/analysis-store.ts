@@ -42,7 +42,11 @@ export const useAnalysisStore = create<AnalysisState>()(
     }),
     {
       name: "dr-analysis",
-      partialize: (s) => ({ history: s.history, selectedModelId: s.selectedModelId }),
+      partialize: (s) => ({
+        // Persist a compact history to avoid localStorage quota errors.
+        history: s.history.map(({ previewDataUrl, ...rest }) => rest),
+        selectedModelId: s.selectedModelId,
+      }),
     },
   ),
 );

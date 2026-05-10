@@ -1,13 +1,7 @@
 torch
 torchvision
-tqdm
-numpy
-scikit-learn
-matplotlib
-seaborn
 Pillow
 streamlit
-pandas
 python-dotenv
 langchain
 langchain-community

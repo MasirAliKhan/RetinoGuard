@@ -52,10 +52,10 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "RetinaAI — Diabetic Retinopathy Assistant" },
+      { title: "RetinoGuard — Diabetic Retinopathy Assistant" },
       { name: "description", content: "AI decision-support for diabetic retinopathy: fundus image analysis and clinical assistant chat." },
-      { name: "author", content: "RetinaAI" },
-      { property: "og:title", content: "RetinaAI — Diabetic Retinopathy Assistant" },
+      { name: "author", content: "RetinoGuard" },
+      { property: "og:title", content: "RetinoGuard — Diabetic Retinopathy Assistant" },
       { property: "og:description", content: "AI decision-support for diabetic retinopathy." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

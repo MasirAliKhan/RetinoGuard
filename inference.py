@@ -30,16 +30,15 @@ class RetCLIPInference:
         # Load model architecture
         if 'config' in checkpoint:
             config = checkpoint['config']
-            pretrained_path = config.get('pretrained_path', 'ret-clip.pt')
             num_classes = config.get('num_classes', 5)
         else:
-            pretrained_path = None
             num_classes = 5
         
         # Load model
         self.model = load_retclip_model(
             num_classes=num_classes,
-            pretrained_path=pretrained_path,
+            # Runtime inference is checkpoint-only; do not depend on ret-clip.pt.
+            pretrained_path=None,
             device=self.device
         )
         

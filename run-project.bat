@@ -2,7 +2,7 @@
 setlocal
 
 REM ------------------------------------------------------------
-REM DR Assistant Project Launcher
+REM RetinoGuard Project Launcher
 REM Starts:
 REM 1) FastAPI backend on http://0.0.0.0:8000
 REM 2) Lovable frontend on http://0.0.0.0:5174
@@ -10,7 +10,7 @@ REM ------------------------------------------------------------
 
 set "ROOT=%~dp0"
 set "BACKEND_PY=%ROOT%.venv\Scripts\python.exe"
-set "FRONTEND_DIR=%ROOT%New FrontEnd\clarity-vision-assistant"
+set "FRONTEND_DIR=%ROOT%frontend\clarity-vision-assistant"
 set "LAN_IP="
 
 if not exist "%BACKEND_PY%" (
@@ -44,8 +44,8 @@ echo.
 call :kill_port 8000
 call :kill_port 5174
 
-start "DR Backend (FastAPI)" "%ComSpec%" /d /k "cd /d "%ROOT%" && "%BACKEND_PY%" -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000"
-start "DR Frontend (Lovable)" "%ComSpec%" /d /k "cd /d "%FRONTEND_DIR%" && call npm run dev -- --host 0.0.0.0 --port 5174"
+start "RetinoGuard Backend (FastAPI)" "%ComSpec%" /d /k "cd /d "%ROOT%" && "%BACKEND_PY%" -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000"
+start "RetinoGuard Frontend (Lovable)" "%ComSpec%" /d /k "cd /d "%FRONTEND_DIR%" && call npm run dev -- --host 0.0.0.0 --port 5174"
 
 for /f "tokens=2 delims=:" %%A in ('ipconfig ^| findstr /C:"IPv4 Address"') do (
   set "LAN_IP=%%A"

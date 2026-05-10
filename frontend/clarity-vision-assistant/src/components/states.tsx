@@ -70,7 +70,7 @@ export function LoadingSkeleton({ lines = 3 }: { lines?: number }) {
 export function MedicalDisclaimer({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`glass ${compact ? "p-3 text-[11px]" : "p-4 text-xs"} text-muted-foreground leading-relaxed`}>
-      <span className="text-foreground font-medium">Medical disclaimer:</span> RetinaAI provides
+      <span className="text-foreground font-medium">Medical disclaimer:</span> RetinoGuard provides
       AI-generated decision support and educational information. It is not a substitute for
       diagnosis, treatment, or advice from a licensed clinician.
     </div>

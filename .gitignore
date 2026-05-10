@@ -1,7 +1,19 @@
+# Environment files
 .env
+.env.*
+!.env.example
+
+# Python virtual environments
 .venv/
+venv/
+
+# Python cache/artifacts
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
 
 # Python artifacts
 outputs/
@@ -13,10 +25,11 @@ vectorstore/
 *.ckpt
 
 # Frontend artifacts
-New FrontEnd/clarity-vision-assistant/node_modules/
-New FrontEnd/clarity-vision-assistant/dist/
-New FrontEnd/clarity-vision-assistant/.tanstack/
-New FrontEnd/clarity-vision-assistant/.vinxi/
+frontend/clarity-vision-assistant/node_modules/
+frontend/clarity-vision-assistant/dist/
+frontend/clarity-vision-assistant/.tanstack/
+frontend/clarity-vision-assistant/.vinxi/
+frontend/clarity-vision-assistant/.wrangler/
 
 # OS/editor
 .DS_Store

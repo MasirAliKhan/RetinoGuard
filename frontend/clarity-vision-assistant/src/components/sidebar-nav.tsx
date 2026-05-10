@@ -20,8 +20,8 @@ export function SidebarNav() {
           <Eye className="h-5 w-5 text-primary" />
         </div>
         <div className="leading-tight">
-          <div className="font-semibold">Retina<span className="text-primary">AI</span></div>
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">DR Assistant</div>
+          <div className="font-semibold">Retino<span className="text-primary">Guard</span></div>
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Diabetic Retinopathy Assistant</div>
         </div>
       </Link>
       <nav className="flex flex-col gap-1 mt-2" aria-label="Primary">

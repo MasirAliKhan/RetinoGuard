@@ -41,7 +41,7 @@ from medibot import (
 
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 
-app = FastAPI(title="DR Assistant API", version="1.0.0")
+app = FastAPI(title="RetinoGuard API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -73,16 +73,23 @@ class QueryGenerationRequest(BaseModel):
 
 
 def _find_default_checkpoint() -> Optional[str]:
-    preferred = os.path.join(str(ROOT_DIR), "outputs", "retclip_train_6", "best_model.pt")
-    if os.path.isfile(preferred):
-        return preferred
-    pattern = os.path.join(str(ROOT_DIR), "outputs", "retclip_train_*", "best_model.pt")
+    env_override = os.environ.get("RETINOGUARD_CHECKPOINT_PATH", "").strip()
+    if env_override and os.path.isfile(env_override):
+        return env_override
+
+    preferred_names = ["retclip_final", "retclip_train_6"]
+    for name in preferred_names:
+        preferred = os.path.join(str(ROOT_DIR), "outputs", name, "best_model.pt")
+        if os.path.isfile(preferred):
+            return preferred
+
+    pattern = os.path.join(str(ROOT_DIR), "outputs", "*", "best_model.pt")
     matches = sorted(glob.glob(pattern))
     return matches[-1] if matches else None
 
 
 def _list_available_checkpoints() -> list[str]:
-    pattern = os.path.join(str(ROOT_DIR), "outputs", "retclip_train_*", "best_model.pt")
+    pattern = os.path.join(str(ROOT_DIR), "outputs", "*", "best_model.pt")
     return sorted(glob.glob(pattern))
 
 
@@ -187,31 +194,62 @@ def _is_rate_limit_error(err: Exception) -> bool:
     return "429" in lowered or "rate limit" in lowered or "quota" in lowered
 
 
+def _is_auth_error(err: Exception) -> bool:
+    lowered = str(err).lower()
+    return "401" in lowered or "invalid api key" in lowered or "invalid_api_key" in lowered
+
+
+def _get_backup_keys() -> list[str]:
+    keys = []
+    for env_name in ("GROQ_API_KEY_BACKUP", "GROQ_API_KEY_BACKUP_2"):
+        value = os.environ.get(env_name, "").strip()
+        if value:
+            keys.append(value)
+    return keys
+
+
 def _invoke_rag_with_fallback(rag_chain, rag_input: str):
     try:
         return rag_chain.invoke({"input": rag_input})
     except Exception as primary_err:
+        if _is_auth_error(primary_err):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid GROQ_API_KEY. Please update your .env with a valid key.",
+            ) from primary_err
+
         if not _is_rate_limit_error(primary_err):
             raise
 
-        backup_key = os.environ.get("GROQ_API_KEY_BACKUP", "").strip()
-        if not backup_key:
+        backup_keys = _get_backup_keys()
+        if not backup_keys:
             raise HTTPException(
                 status_code=503,
-                detail="Primary Groq key is rate-limited and backup key is not configured.",
+                detail="Primary Groq key is rate-limited and no backup keys are configured.",
             ) from primary_err
 
-        os.environ["GROQ_API_KEY"] = backup_key
-        try:
-            # Clear cached chains/LLM so retry uses backup key.
-            get_llm.clear()
-            get_combine_docs_chain.clear()
-            get_rag_chain.clear()
-        except Exception:
-            pass
+        for backup_key in backup_keys:
+            os.environ["GROQ_API_KEY"] = backup_key
+            try:
+                # Clear cached chains/LLM so retry uses the current backup key.
+                get_llm.clear()
+                get_combine_docs_chain.clear()
+                get_rag_chain.clear()
+            except Exception:
+                pass
 
-        retry_chain = get_rag_chain()
-        return retry_chain.invoke({"input": rag_input})
+            try:
+                retry_chain = get_rag_chain()
+                return retry_chain.invoke({"input": rag_input})
+            except Exception as backup_err:
+                if _is_auth_error(backup_err) or _is_rate_limit_error(backup_err):
+                    continue
+                raise
+
+        raise HTTPException(
+            status_code=503,
+            detail="Primary key and all backup Groq keys are unavailable. Please rotate keys or retry later.",
+        ) from primary_err
 
 
 @app.get("/api/health")

@@ -136,7 +136,7 @@ export function ChatPanel({ className }: { className?: string }) {
       </div>
 
       <form onSubmit={onSubmit} className="border-t border-white/10 p-3">
-        <div className="flex items-end gap-2 glass px-3 py-2">
+        <div className="flex items-center gap-2 glass px-3 py-2 rounded-2xl">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -148,7 +148,7 @@ export function ChatPanel({ className }: { className?: string }) {
             }}
             rows={1}
             placeholder="Ask about diagnosis, precautions, progression…"
-            className="flex-1 bg-transparent resize-none outline-none text-sm placeholder:text-muted-foreground max-h-32"
+            className="flex-1 bg-transparent resize-none outline-none text-sm leading-5 placeholder:text-muted-foreground min-h-[20px] max-h-24 py-0.5"
             aria-label="Message the clinical assistant"
           />
           <Button type="submit" size="icon" variant="glow" disabled={!input.trim() || send.isPending}>
@@ -156,7 +156,7 @@ export function ChatPanel({ className }: { className?: string }) {
           </Button>
         </div>
         <p className="text-[10px] text-muted-foreground mt-2 px-1">
-          For educational purposes only. Not a medical diagnosis.
+          this not a medical diagnosis, consult a medical professional for further clarification
         </p>
       </form>
     </div>
