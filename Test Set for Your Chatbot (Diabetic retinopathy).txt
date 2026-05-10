@@ -1,0 +1,95 @@
+Test Set for Your Chatbot (Diabetic Retinopathy)
+🟢 1. Basic Concept Questions
+
+(Checks if chatbot understands fundamentals)
+
+What is diabetic retinopathy?
+Why is diabetic retinopathy considered a microvascular disease?
+What are the early signs of diabetic retinopathy?
+What causes damage to the retina in diabetic patients?
+🟡 2. Stages & Classification (VERY IMPORTANT)
+
+(High chance examiner will ask these)
+
+What are the stages of diabetic retinopathy?
+What is the difference between NPDR and PDR?
+What are the characteristics of proliferative diabetic retinopathy?
+What is severe NPDR and how is it identified?
+What is the “4-2-1 rule” in diabetic retinopathy?
+
+👉 These come directly from your Kanski book PDF
+
+🔴 3. Signs & Clinical Features (IMPORTANT FOR IMAGE MODEL TOO)
+What are microaneurysms and why are they important?
+What are cotton wool spots?
+What are hard exudates?
+What types of hemorrhages occur in diabetic retinopathy?
+What is diabetic macular edema?
+🔵 4. Risk Factors & Causes
+What are the major risk factors for diabetic retinopathy?
+How does HbA1c affect diabetic retinopathy progression?
+What role does hypertension play in diabetic retinopathy?
+How does duration of diabetes affect DR?
+
+👉 These are strongly covered in your first PDF
+
+🟣 5. Screening & Diagnosis
+When should diabetic patients undergo eye screening?
+What methods are used to detect diabetic retinopathy?
+Why is early screening important in DR?
+How is AI used in diabetic retinopathy detection?
+🟠 6. Treatment (VERY IMPORTANT)
+What are the treatment options for diabetic retinopathy?
+What is anti-VEGF therapy and how does it work?
+What is panretinal photocoagulation (PRP)?
+When is vitrectomy required?
+Which treatment is used for diabetic macular edema?
+⚫ 7. Advanced / Deep Questions (FOR STRONG TESTING)
+What is the role of VEGF in diabetic retinopathy?
+What are biomarkers of diabetic retinopathy?
+What happens in the advanced stage of diabetic retinopathy?
+Why does neovascularization occur in DR?
+What complications can arise from proliferative DR?
+🧠 8. Real User-Type Questions (IMPORTANT FOR UX)
+Can diabetic retinopathy cause blindness?
+What are the symptoms of diabetic retinopathy?
+Can diabetic retinopathy be cured?
+How can diabetic retinopathy be prevented?
+🎯 How we will test (IMPORTANT)
+
+Now do this:
+
+Ask your chatbot ANY question from above
+Paste the chatbot’s answer here
+I will:
+✅ Check correctness
+❌ Identify missing info
+🔧 Suggest improvements
+
+
+Test Questions (Start Easy → Advanced)
+🔹 Basic Recall
+What is diabetic retinopathy?
+What are the main stages of diabetic retinopathy?
+What is the first stage of DR called?
+What is the difference between NPDR and PDR?
+🔹 Stage-Specific Understanding
+What are the features of mild NPDR?
+What are the symptoms of diabetic retinopathy?
+What is severe NPDR?
+What stage is PDR and why is it dangerous?
+🔹 Clinical Features & Signs
+What are microaneurysms in diabetic retinopathy?
+What are cotton wool spots?
+What is neovascularization?
+What causes vision loss in diabetic retinopathy?
+🔹 Treatment & Management
+What are the treatments for NPDR?
+What are the treatments for PDR?
+When is anti-VEGF used?
+What is panretinal photocoagulation (PRP)?
+🔹 Scenario-Based (Important for RAG Testing)
+A patient has severe NPDR — what is the management plan?
+A patient has vitreous hemorrhage — what stage is it and what is the treatment?
+A diabetic patient reports sudden vision loss — what could be the cause?
+What follow-up schedule is recommended for diabetic retinopathy patients?

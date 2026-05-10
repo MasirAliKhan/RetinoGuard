@@ -1,0 +1,629 @@
+% =============================================================================
+% Final Year Project Technical Report (LaTeX)
+% Automated Diabetic Retinopathy Detection and Analysis Platform
+% Aligns with: FYP Proposal (F25-109, FAST-NUCES Karachi) + repository sources
+% Compile: pdflatex FYP_Report.tex (run twice for TOC/refs)
+% =============================================================================
+\documentclass[12pt,a4paper,openany]{report}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric}
+
+% ----- Listings -----
+\definecolor{codegreen}{rgb}{0,0.5,0}
+\lstdefinestyle{py}{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{codegreen},
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  tabsize=2,
+  showstringspaces=false
+}
+\lstdefinestyle{ts}{
+  language=[Sharp]C, % closest default; TS uses C-like keywords
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{codegreen},
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  tabsize=2,
+  showstringspaces=false,
+  morekeywords={async,await,const,export,import,interface,type,from}
+}
+
+\title{\textbf{Automated Diabetic Retinopathy Detection and Analysis Platform}\\[0.5em]
+\large Technical Report: Integrated RetCLIP Screening and RAG-Based Clinical Guidance}
+\author{%
+Masir Ali Khan (Group Leader)\\
+Ibad Ur Rehman\\
+Muhammad Hateem Siddiqui\\[1em]
+\textit{B.Sc.\ (Hons.) Artificial Intelligence}\\
+\textit{Department of Artificial Intelligence, FAST School of Computing}\\
+\textit{National University of Computer and Emerging Sciences (FAST-NUCES), Karachi Campus}\\[0.5em]
+\textit{Project ID: F25-109 \quad Session: Fall 2025A}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Diabetic retinopathy (DR) is a leading cause of preventable vision loss among people living with diabetes. This report documents an end-to-end software platform that combines (i) fine-tuned RetCLIP-style vision--language modeling for fundus-image grading into five DR severity stages and (ii) a retrieval-augmented generation (RAG) assistant that answers user questions using a local FAISS vector index built over curated DR knowledge sources. The production stack couples a \textbf{FastAPI} service (\texttt{backend/main.py}) with a \textbf{React/Vite} single-page application (\texttt{New FrontEnd/clarity-vision-assistant}). The backend enforces a lightweight fundus-image guardrail using CLIP-style embeddings before running RetCLIP inference, and exposes REST endpoints consumed by the web client. Training, evaluation, and reproducibility scripts (\texttt{train.py}, \texttt{evaluate\_test\_dataset.py}, \texttt{inference.py}) are included in the repository. This document follows the proposal's motivation and methodology while accurately reflecting implementation choices---notably \textbf{Groq-hosted Llama~3.3} for text generation in the RAG chain and \textbf{sentence-transformers/all-MiniLM-L6-v2} for dense retrieval embeddings---which refine the originally proposed Gemma-2-centric narrative toward a deployable, API-first architecture.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\newpage
+
+% -----------------------------------------------------------------------------
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Background and Motivation}
+Pakistan faces a high burden of diabetes; the project proposal cites national and global prevalence statistics and emphasizes that complications such as diabetic retinopathy require scalable screening and education, especially where specialist access is limited. The personal motivation described in the proposal---families managing diabetes and the need for affordable monitoring---mirrors a widespread need for decision-support tools that are \emph{accessible} yet \emph{safety-aware}.
+
+\section{Problem Statement}
+The core problem is twofold:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Image-based screening:} Given a color fundus photograph, automatically estimate DR severity on a five-point clinical scale (typically mapped to classes $0\ldots 4$: no DR through proliferative DR in the APTOS-style labeling used by this codebase).
+  \item \textbf{Knowledge-grounded dialogue:} Answer lay and clinical-style questions about DR symptoms, follow-up, and self-management using retrieved passages from trusted documents, while avoiding over-confident medical claims.
+\end{enumerate}
+
+\section{Proposed Solution (As Implemented)}
+The repository implements a \textbf{dual-module system}:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Computer vision pipeline:} PyTorch training on APTOS-style folder layouts (\texttt{dataset\_loader.py}), RetCLIP model loading and checkpointing (\texttt{model.py}, \texttt{train.py}), and inference (\texttt{inference.py} via class \texttt{RetCLIPInference}).
+  \item \textbf{RAG pipeline:} LangChain retrieval over a FAISS store on disk (\texttt{vectorstore/db\_faiss} referenced in \texttt{medibot.py}), HuggingFace sentence embeddings (\texttt{hf\_embeddings.py}), and a Groq LLM (\texttt{ChatGroq} in \texttt{medibot.py}).
+  \item \textbf{Web integration:} FastAPI backend and a TypeScript/React frontend that calls REST endpoints (\texttt{New FrontEnd/clarity-vision-assistant/src/lib/api.ts}).
+\end{itemize}
+
+\section{Alignment with the FYP Proposal}
+The proposal (``Automated Diabetic Retinopathy Detection and Analysis Platform'') specifies RetCLIP for DR grading, Sentence-BERT-style embeddings for retrieval, and a generative model for explanations---originally exemplified with Gemma-2. The \textbf{implemented system preserves the architectural intent} (vision--language DR model + RAG) while substituting \textbf{Groq Llama~3.3 70B} as the generator for practical API-based deployment and rate-controlled inference. Embedding models remain in the sentence-transformer family (\texttt{all-MiniLM-L6-v2}), consistent with dense retrieval assumptions in the proposal.
+
+\section{Report Organization}
+Chapter~\ref{ch:related} reviews literature and baseline systems. Chapter~\ref{ch:reqs} states requirements traceable to code and UI. Chapter~\ref{ch:design} presents architecture and data flows. Chapter~\ref{ch:impl} details training, inference, backend, and frontend implementation. Chapter~\ref{ch:test} covers testing and evaluation protocols. Chapter~\ref{ch:concl} concludes with limitations and future work.
+
+\section{Project Planning and Team Roles (from Approved Proposal)}
+The proposal's work-breakdown structure allocated responsibilities across preprocessing, CV modeling, RAG knowledge curation, pipeline coding, UI design, deployment, and final evaluation/documentation. Masir Ali Khan was slated to lead data segmentation and preprocessing, RetCLIP implementation and fine-tuning (October~2025--December~2025), and web-app integration (February--March~2026). Ibad Ur Rehman focused on knowledge-base curation (October~2025), RAG pipeline development (November~2025--December~2025), and testing/optimization through early~2026. Muhammad Hateem Siddiqui covered literature review and baseline reproduction (September--October~2025), deployment and UI design (March~2026), and co-authored evaluation/reporting (April--May~2026). This report's technical description is \textbf{code-first}: where individual authorship of every module is not encoded in Git history here, examiners should cross-reference version control metadata and sprint logs maintained by the group.
+
+\section{How to Reach the Target Page Length for University Formatting}
+Many departments require PDF submissions in the 40--50 page range \emph{including} figures, appendices, and front matter. This \texttt{.tex} file provides dense technical narrative; you should (i) insert high-resolution confusion matrices and training curves exported from \texttt{matplotlib}/\texttt{seaborn}, (ii) add screenshots of every major UI route (\texttt{dashboard}, \texttt{assistant}, \texttt{analysis.\$id}, \texttt{settings}, etc.), (iii) paste finalized metric tables once experiments conclude, and (iv) optionally include anonymized survey instruments for the RAG satisfaction criterion. Two compilation passes of \texttt{pdflatex} (or one pass of \texttt{latexmk}) resolve references and the table of contents.
+
+% -----------------------------------------------------------------------------
+\chapter{Related Work}
+\label{ch:related}
+
+\section{Diabetic Retinopathy Datasets and Benchmarks}
+The APTOS~2019 blindness detection competition dataset (Kaggle) is a widely used benchmark for fundus-image grading. The repository's data loader expects class folders \texttt{0}--\texttt{4} under \texttt{train/val/test} or legacy \texttt{sorted\_*} splits, which matches common community preprocessing of APTOS-style labels.
+
+\section{RetCLIP and Vision--Language Pretraining for Ophthalmology}
+RetCLIP~\cite{retclip} extends contrastive image--text pretraining to retinal imaging by leveraging diagnostic text paired with fundus photographs, encouraging representations that align visual lesions with clinical language. The project proposal cites RetCLIP as the primary foundation for DR grading; the implementation loads RetCLIP-compatible modules and checkpoints through \texttt{model.py} and \texttt{load\_retclip\_model}.
+
+\section{Alternative CNN Architectures}
+The proposal references RA-EfficientNet~\cite{raeff} as an example of attention-enhanced convolutional designs for DR diagnosis. While the current codebase centers on RetCLIP, the training framework (\texttt{Trainer} in \texttt{train.py}) is modular enough to swap backbone strategies in future work, consistent with the proposal's statement that the group would not restrict itself exclusively to one architecture if alternatives offered measurable benefit.
+
+\section{Dense Retrieval and RAG}
+Sentence-BERT~\cite{sbert} popularized Siamese and triplet training objectives for sentence embeddings suited to semantic search. The implemented system uses a compact MiniLM sentence encoder~\cite{minilm} (via \texttt{HuggingFaceEmbeddings} in \texttt{hf\_embeddings.py}) to embed knowledge-base chunks and retrieve with FAISS~\cite{faiss} through LangChain's community vector-store bindings (\texttt{medibot.py}).
+
+\section{Large Language Models for Clinical QA}
+The proposal discusses Gemma-2 as a mid-scale open model family suitable for controlled generation~\cite{gemma}. In this repository, generation is performed with \textbf{ChatGroq} using \texttt{llama-3.3-70b-versatile}, with API keys supplied through environment variables (\texttt{GROQ\_API\_KEY}, optional \texttt{GROQ\_API\_KEY\_BACKUP} for failover in \texttt{backend/main.py}). This choice trades local open-weights deployment for low-latency hosted inference suitable for coursework demonstration and iterative UI development.
+
+\section{Web Frameworks for ML Services}
+FastAPI provides typed REST endpoints and automatic OpenAPI documentation; it is used in \texttt{backend/main.py} together with Uvicorn (see \texttt{requirements.txt}). Modern React tooling (Vite, TanStack Router) supports a component-rich interface aligned with the proposal's goal of a seamless web application.
+
+\section{Telemedicine Context and Screening Programmes}
+National programmes that photograph retinas in primary care settings depend on reliable grading workflows. Automated triage can prioritize specialist queues, but human oversight remains essential because errors disproportionately affect vulnerable patients. The present project positions itself as \textbf{decision support and education}, echoing WHO and IDF guidance cited in the proposal bibliography rather than claiming standalone diagnostic authorization.
+
+\section{RAG in Biomedicine: Opportunities and Pitfalls}
+Retrieval-augmented generation mitigates some hallucinations by anchoring answers to source passages, yet it introduces failure modes of its own: irrelevant retrieval, outdated guidelines, or ``correct-looking'' synthesis that merges incompatible statements. Mitigations in this codebase include MMR-based diversification, domain-restrictive system prompts, triage phrase detection, and explicit refusal patterns for out-of-domain queries. Empirical auditing remains mandatory before any clinical pilot.
+
+% -----------------------------------------------------------------------------
+\chapter{Requirements}
+\label{ch:reqs}
+
+\section{Functional Requirements}
+Table~\ref{tab:fr} maps major features to concrete modules in the repository.
+
+\begin{table}[ht]
+  \centering
+  \caption{Functional requirements traced to implementation artifacts.}
+  \label{tab:fr}
+  \begin{tabularx}{\textwidth}{l X l}
+    \toprule
+    \textbf{ID} & \textbf{Requirement} & \textbf{Location} \\
+    \midrule
+    FR-1 & Load APTOS-style dataset splits with augmentation on train & \texttt{dataset\_loader.py} \\
+    FR-2 & Train RetCLIP classifier with CE/focal loss, schedulers, early stopping & \texttt{train.py} \\
+    FR-3 & Export and reload best checkpoints & \texttt{outputs/retclip\_train\_*}, \texttt{inference.py} \\
+    FR-4 & Run single-image or batch inference from CLI & \texttt{inference.py} \\
+    FR-5 & REST: list checkpoints and default model & \texttt{GET /api/models} \\
+    FR-6 & REST: accept fundus upload, return upload ID & \texttt{POST /api/upload-image} \\
+    FR-7 & REST: run RetCLIP inference on uploaded file & \texttt{POST /api/inference} \\
+    FR-8 & REST: RAG answers for DR queries & \texttt{POST /api/chat}, \texttt{POST /api/query-generation} \\
+    FR-9 & Reject non-fundus uploads using CLIP similarity guardrail & \texttt{\_is\_fundus\_image} in \texttt{backend/main.py} \\
+    FR-10 & Web UI: configure API base URL, call health/models/upload/inference/query & \texttt{src/lib/api.ts}, \texttt{settings-store.ts} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Non-Functional Requirements}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Deployability:} Python virtual environment (\texttt{.venv}) and pinned dependencies in \texttt{requirements.txt}; frontend managed with npm (\texttt{package.json}).
+  \item \textbf{Observability:} Health endpoint \texttt{/api/health} for uptime checks.
+  \item \textbf{Safety and compliance posture:} RAG system prompts in \texttt{medibot.py} instruct the model to avoid definitive diagnoses, emphasize English-only responses for consistency in evaluation, and provide triage-oriented messaging for emergency phrases. These are \emph{software mitigations} and do not replace regulatory approval for clinical use.
+  \item \textbf{Performance:} Inference device auto-selection (\texttt{cuda} if available, else \texttt{cpu}) in \texttt{backend/main.py} and \texttt{evaluate\_test\_dataset.py}.
+  \item \textbf{Maintainability:} Separation of training (\texttt{train.py}), inference API (\texttt{backend/main.py}), and UI (frontend folder).
+\end{itemize}
+
+\section{Success Criteria (Proposal vs.\ Evidence)}
+The proposal lists: $\geq 85\%$ accuracy on APTOS with RetCLIP; $\geq 80\%$ user satisfaction on RAG in simulated tests; seamless web app; reproducible code. \textbf{This report treats the first and second criteria as empirical claims to be substantiated with saved metrics and study instruments.} The training/evaluation scripts support the first; the second requires a protocol (survey or expert rating) beyond the repository. The third and fourth are addressed by the FastAPI+React integration and documented launcher (\texttt{run-project.bat}).
+
+% -----------------------------------------------------------------------------
+\chapter{Design}
+\label{ch:design}
+
+\section{High-Level Architecture}
+Figure~\ref{fig:arch} summarizes component interactions. The user interacts with the SPA; the browser issues HTTPS-less local requests to FastAPI; FastAPI delegates image tasks to RetCLIP and language tasks to the RAG stack.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[
+    font=\small,
+    box/.style={draw,rounded corners,align=center,minimum width=3.2cm,minimum height=1cm},
+    arr/.style={-Latex,thick}
+  ]
+    \node[box] (ui) {React SPA\\(Vite, port 5174)};
+    \node[box, right=3cm of ui] (api) {FastAPI\\(\texttt{backend/main.py})};
+    \node[box, below left=1.6cm and 0.2cm of api] (cv) {RetCLIP\\(\texttt{inference.py})};
+    \node[box, below right=1.6cm and 0.2cm of api] (rag) {RAG Chain\\(\texttt{medibot.py})};
+    \node[box, below=1.2cm of rag] (vs) {FAISS index\\\texttt{vectorstore/db\_faiss}};
+    \node[box, below=1.2cm of cv] (ckpt) {Checkpoints\\\texttt{outputs/.../best\_model.pt}};
+    \draw[arr] (ui) -- node[above]{REST/JSON} (api);
+    \draw[arr] (api) -- (cv);
+    \draw[arr] (api) -- (rag);
+    \draw[arr] (rag) -- (vs);
+    \draw[arr] (cv) -- (ckpt);
+  \end{tikzpicture}
+  \caption{Logical deployment view (developer machine). Ports follow \texttt{run-project.bat}.}
+  \label{fig:arch}
+\end{figure}
+
+\section{Data Design}
+\subsection{Image Dataset Layout}
+The loader supports:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{New layout:} \texttt{train|val|test/<class>/<images>}.
+  \item \textbf{Legacy layout:} \texttt{sorted\_train|sorted\_val|sorted\_test/<class>/<images>}.
+\end{itemize}
+Training-time augmentations include random flips and mild color jitter (\texttt{dataset\_loader.py}).
+
+\subsection{Knowledge Base and Vector Index}
+\texttt{medibot.py} sets \texttt{DB\_FAISS\_PATH = "vectorstore/db\_faiss"}. At runtime, embeddings are produced with \texttt{HuggingFaceEmbeddings} using \texttt{sentence-transformers/all-MiniLM-L6-v2}, with a \texttt{local\_files\_only} first attempt to improve offline resilience (\texttt{hf\_embeddings.py}).
+
+\section{API Design}
+Table~\ref{tab:api} lists primary endpoints implemented in \texttt{backend/main.py} and consumed by \texttt{src/lib/api.ts}.
+
+\begin{table}[ht]
+  \centering
+  \caption{Core REST endpoints (selected fields).}
+  \label{tab:api}
+  \begin{tabularx}{\textwidth}{l X X}
+    \toprule
+    \textbf{Method/Path} & \textbf{Role} & \textbf{Notes} \\
+    \midrule
+    \texttt{GET /api/health} & Liveness & Returns \texttt{\{status: ok\}} \\
+    \texttt{GET /api/models} & Model registry & Lists \texttt{outputs/retclip\_train\_*/best\_model.pt} \\
+    \texttt{POST /api/upload-image} & Ingest image & Multipart file; fundus guard; temp file path mapped to \texttt{upload\_id} \\
+    \texttt{POST /api/inference} & Predict stage & JSON: \texttt{upload\_id}, optional \texttt{checkpoint\_path} \\
+    \texttt{POST /api/chat} & RAG answer & JSON: \texttt{message} \\
+    \texttt{POST /api/query-generation} & RAG answer & Used by SPA (\texttt{api.query}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Fundus Guardrail Design}
+Before RetCLIP inference, uploaded images pass \texttt{\_is\_fundus\_image}, which encodes the image with \texttt{SentenceTransformer("clip-ViT-B-32")} and compares cosine similarity against positive prompts (e.g., ``retinal fundus photograph'') and negative prompts (e.g., ``chest xray image''). Thresholds (\texttt{pos\_score >= 0.24}, margin vs.\ negatives) aim to reduce obviously wrong modalities.
+
+\section{RAG Chain Design}
+\texttt{get\_rag\_chain} composes:
+\begin{itemize}[leftmargin=*]
+  \item A retriever over FAISS with MMR, \texttt{k=5}, \texttt{fetch\_k=12}, \texttt{lambda\_mult=0.7}.
+  \item A document-combine chain with a long clinical prompt constraining hallucinations and enforcing English-only behavior.
+\end{itemize}
+Backend \texttt{\_run\_rag\_answer} applies triage logic (\texttt{triage\_level}), query normalization helpers, and post-processing (\texttt{append\_followup\_timing\_question}, \texttt{append\_confidence\_disclaimer}). Rate-limit errors can failover to a backup Groq key (\texttt{GROQ\_API\_KEY\_BACKUP}).
+
+\section{Frontend Design}
+The SPA uses:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Routing:} TanStack Router files under \texttt{src/routes/} (dashboard, assistant, analysis, settings, etc.).
+  \item \textbf{State:} Zustand store for API base URL resolution (\texttt{settings-store.ts}): prefers \texttt{VITE\_API\_BASE\_URL}, else derives \texttt{http://<hostname>:8000} for LAN testing.
+  \item \textbf{HTTP:} Centralized \texttt{api} object with error handling (\texttt{api.ts}).
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\chapter{Implementation}
+\label{ch:impl}
+
+\section{Technology Stack}
+Table~\ref{tab:tech} condenses dependencies declared in \texttt{requirements.txt} and the frontend \texttt{package.json}.
+
+\begin{table}[ht]
+  \centering
+  \caption{Primary technologies (representative).}
+  \label{tab:tech}
+  \begin{tabularx}{\textwidth}{l X}
+    \toprule
+    \textbf{Layer} & \textbf{Technologies} \\
+    \midrule
+    ML / CV & PyTorch, torchvision, Pillow, scikit-learn, matplotlib, seaborn \\
+    NLP / RAG & langchain, langchain-community, langchain-groq, langchain-huggingface, faiss-cpu, sentence-transformers \\
+    Serving & fastapi, uvicorn, python-multipart \\
+    Legacy UI utility & streamlit (still imported in \texttt{medibot.py} for caching hooks and optional CLI UI) \\
+    Frontend & React~19, Vite, TanStack Router/Query, Radix UI, Tailwind CSS, Zustand, react-markdown \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Training Pipeline (\texttt{train.py})}
+The \texttt{Trainer} class orchestrates epoch-wise optimization with:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Loss:} Cross-entropy, optionally class-weighted, or focal loss with $\gamma$ (default $2.0$) for hard examples.
+  \item \textbf{Optimizer:} AdamW with weight decay.
+  \item \textbf{Schedulers:} Reduce-on-plateau (maximizing validation accuracy) or cosine annealing.
+  \item \textbf{Early stopping:} Configurable patience on validation metric.
+  \item \textbf{Metrics:} Accuracy, per-class precision/recall/F1, confusion matrix logging.
+\end{itemize}
+Configurations and histories are written under run-specific output directories matching the glob \texttt{outputs/retclip\_train\_*}.
+
+\section{Inference Module (\texttt{inference.py})}
+Class \texttt{RetCLIPInference} loads checkpoints with \texttt{torch.load(..., weights\_only=False)}, restores architecture via \texttt{load\_retclip\_model}, applies evaluation transforms, and returns predicted label, confidence, and per-class probabilities. CLI entry points support single images, directories, and JSON export (see \texttt{README.md}).
+
+\section{Evaluation Script (\texttt{evaluate\_test\_dataset.py})}
+The evaluator walks class-labeled folders, aggregates predictions, and saves:
+\begin{itemize}[leftmargin=*]
+  \item Confusion matrix heatmaps (raw and normalized).
+  \item Metric plots (accuracy, macro-F1, per-class F1 as implemented in the script).
+\end{itemize}
+This directly supports thesis-style experimental chapters and proposal claims about AUROC/accuracy analyses (AUROC can be added where class scores are available).
+
+\section{Backend Service (\texttt{backend/main.py})}
+Key implementation details:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{CORS:} Permissive \texttt{allow\_origins=["*"]} for local and LAN demos; should be restricted in production deployments.
+  \item \textbf{Caching:} \texttt{\_inference\_cache} memoizes \texttt{RetCLIPInference} per (checkpoint, device) pair.
+  \item \textbf{Upload lifecycle:} Temporary files are created with \texttt{NamedTemporaryFile}; invalid uploads are deleted after guardrail failure.
+  \item \textbf{Checkpoint selection:} Prefers \texttt{outputs/retclip\_train\_6/best\_model.pt} if present, else newest match on \texttt{retclip\_train\_*}.
+\end{itemize}
+
+\section{RAG and Medibot Layer (\texttt{medibot.py})}
+LangChain constructs a retrieval chain over FAISS. Cached resource functions (\texttt{@st.cache\_resource}) wrap embedding model, vector store, LLM, and chains; under FastAPI these still execute but inherit Streamlit's caching semantics---a known coupling that could be refactored to pure LRU caches for cleaner server deployment.
+
+The LLM configuration uses:
+\begin{lstlisting}[style=py, caption={Groq LLM configuration excerpt (conceptual).}]
+groq_model_name = "llama-3.3-70b-versatile"
+return ChatGroq(model_name=groq_model_name, temperature=0.2, max_tokens=700, api_key=groq_api_key)
+\end{lstlisting}
+
+\section{Frontend Integration}
+The browser client calls:
+\begin{lstlisting}[style=ts, caption={Frontend API wrapper (abridged).}]
+export const api = {
+  async health() { return handle(await fetch(`${getBase()}/api/health`)); },
+  async models() { return handle(await fetch(`${getBase()}/api/models`)); },
+  async uploadImage(file: File) { /* POST /api/upload-image */ },
+  async inference(payload) { /* POST /api/inference */ },
+  async query(message: string) { /* POST /api/query-generation */ },
+};
+\end{lstlisting}
+
+\section{Developer Launcher (\texttt{run-project.bat})}
+The batch script verifies \texttt{.venv}, changes to the repo root, frees ports 8000/5174, starts Uvicorn with reload, and launches \texttt{npm run dev} bound to \texttt{0.0.0.0:5174} for mobile/LAN access. This fulfills the proposal's integration objective in a Windows-centric student workflow.
+
+\section{Configuration and Secrets}
+\begin{itemize}[leftmargin=*]
+  \item \texttt{GROQ\_API\_KEY} (required for RAG), optional \texttt{GROQ\_API\_KEY\_BACKUP}.
+  \item Model weights: \texttt{ret-clip.pt} backbone path inside training configuration; fine-tuned checkpoints under \texttt{outputs/}.
+  \item Optional \texttt{VITE\_API\_BASE\_URL} for explicit frontend targeting.
+\end{itemize}
+
+\section{DR Stage Ontology (Inference Labels)}
+The class head is five-way. \texttt{RetCLIPInference} maps indices to human-readable names exactly as follows---this should match APTOS-style ordinal severity used throughout training:
+\begin{table}[ht]
+  \centering
+  \caption{Ordinal DR labels returned to the API/UI.}
+  \label{tab:labels}
+  \begin{tabular}{cl}
+    \toprule
+    \textbf{Index} & \textbf{Label returned in JSON} \\
+    \midrule
+    0 & No DR \\
+    1 & Mild DR \\
+    2 & Moderate DR \\
+    3 & Severe DR \\
+    4 & Proliferative DR \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+The API packages probabilities in \texttt{all\_probabilities} as a string-keyed dictionary with these names, enabling bar-chart visualization in the SPA without additional mapping tables.
+
+\section{Training CLI Reference (Reproducibility)}
+Table~\ref{tab:cli} summarizes the most important \texttt{train.py} arguments exposed through \texttt{argparse}. Defaults shown are those embedded in source as of this documentation snapshot; always verify with \texttt{python train.py --help} after pulling updates.
+
+\begin{table}[ht]
+  \centering
+  \caption{Selected \texttt{train.py} hyperparameters and flags.}
+  \label{tab:cli}
+  \begin{tabularx}{\textwidth}{l X l}
+    \toprule
+    \textbf{Argument} & \textbf{Purpose} & \textbf{Default} \\
+    \midrule
+    \texttt{--data\_root} & Root folder for splits & \texttt{dataset} \\
+    \texttt{--batch\_size} & Mini-batch size & \texttt{32} \\
+    \texttt{--image\_size} & Square resize side & \texttt{224} \\
+    \texttt{--pretrained\_path} & RetCLIP backbone file & \texttt{ret-clip.pt} \\
+    \texttt{--epochs} & Maximum epochs & \texttt{50} \\
+    \texttt{--learning\_rate} & AdamW LR & \texttt{1e-4} \\
+    \texttt{--weight\_decay} & L2-style decay & \texttt{1e-4} \\
+    \texttt{--scheduler} & LR policy & \texttt{reduce\_on\_plateau} \\
+    \texttt{--loss\_type} & CE vs.\ focal & \texttt{ce} \\
+    \texttt{--focal\_gamma} & Focal focusing $\gamma$ & \texttt{2.0} \\
+    \texttt{--use\_class\_weights} & Inverse-frequency weights & off \\
+    \texttt{--boost\_severe\_classes} & Extra weight on 3 \& 4 & off \\
+    \texttt{--unfreeze\_encoder} & Fine-tune backbone & off \\
+    \texttt{--early\_stopping\_patience} & Stop if no val gain & none \\
+    \texttt{--output\_dir} & Parent for \texttt{retclip\_train\_*} & \texttt{outputs} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Each run creates \texttt{outputs/retclip\_train\_<n>/} with \texttt{config.json}, \texttt{training\_history.json}, rolling text logs, and \texttt{best\_model.pt} when validation improves.
+
+\section{Inference and JSON Contract}
+For integration testing and third-party clients, the prediction object returned by \texttt{predict\_image} contains: numeric \texttt{predicted\_class}, string \texttt{predicted\_label}, scalar \texttt{confidence}, the full \texttt{all\_probabilities} map, and provenance \texttt{image\_path}. FastAPI wraps this into its response together with the client-supplied \texttt{upload\_id} so that asynchronous UI flows can correlate files, thumbnails, and textual explanations.
+
+\section{Security, Privacy, and Deployment Hardening}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Temporary files:} Uploaded images are stored in OS temp space; long-term retention is not implemented by design, reducing accidental PII buildup on disk. Production systems should attach explicit retention policies and encryption-at-rest.
+  \item \textbf{CORS:} Wildcard origins are convenient for classroom demos but unsafe on the public internet. Restrict to known UI origins and use HTTPS termination (reverse proxy) when exposing services beyond localhost.
+  \item \textbf{API keys:} Groq credentials must never be committed; use \texttt{.env} (loaded in \texttt{medibot.py}) and secret managers in cloud deployments.
+  \item \textbf{Abuse mitigation:} Public endpoints without authentication are vulnerable to scraping and cost-based abuse on paid LLM APIs---rate limiting (e.g., SlowAPI) and API keys per user are recommended extensions.
+\end{itemize}
+
+\section{Sustainable Development Goals (SDG) Linkage}
+The proposal marks SDG~3 (Good Health and Well-Being). The platform contributes indirectly by (i) lowering the barrier to educational screening conversations, (ii) surfacing guideline-aligned text for people managing diabetes, and (iii) documenting reproducible AI practice for regional researchers. It does \emph{not} replace national screening programmes or specialist care pathways.
+
+\section{Deviation Note: Gemma-2 vs.\ Groq Llama}
+The written proposal highlights Gemma-2 as an exemplar generator. The implemented stack uses \textbf{ChatGroq + Llama~3.3 70B} because (a) API inference removes the need for local GPU RAM sufficient for large autoregressive models, (b) iteration speed for UI testing is higher, and (c) failover via a backup API key is straightforward (\texttt{backend/main.py}). The \textbf{retrieval} subsystem still matches the spirit of Sentence-BERT/MiniLM dense search described in the proposal. A future milestone could add optional local Gemma-2 inference for air-gapped environments.
+
+% -----------------------------------------------------------------------------
+\chapter{Testing and Evaluation}
+\label{ch:test}
+
+\section{Computer Vision Evaluation}
+\subsection{Quantitative Metrics}
+The training loop reports accuracy and F1 on validation data; \texttt{evaluate\_test\_dataset.py} adds confusion matrices and classification reports on held-out folder structures. \textbf{Students should paste actual numeric results} (accuracy, macro-F1, per-class recall) into Table~\ref{tab:cvplaceholder} after running experiments.
+
+\begin{table}[ht]
+  \centering
+  \caption{Placeholder for empirical CV results (fill after experiments).}
+  \label{tab:cvplaceholder}
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Metric} & \textbf{Validation} & \textbf{Test} \\
+    \midrule
+    Accuracy & -- & -- \\
+    Macro-F1 & -- & -- \\
+    Cohen's $\kappa$ (optional) & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Qualitative Error Analysis}
+Recommended protocol: inspect confusion between adjacent severity stages (e.g., moderate vs.\ severe), assess impact of image quality (blur, vignetting), and document representative failure cases.
+
+\section{RAG Evaluation}
+The proposal suggests BLEU, ROUGE, and simulated user satisfaction. Implementation-wise, the codebase does not ship an automated BLEU/ROUGE harness; \textbf{recommended additions}:
+\begin{itemize}[leftmargin=*]
+  \item A fixed question bank with reference answers for metric computation.
+  \item Blind expert rating (1--5) for clinical groundedness and safety.
+  \item Ablation: retrieval off vs.\ on to measure faithfulness to source documents.
+\end{itemize}
+
+\section{System and Integration Testing}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Smoke:} \texttt{GET /api/health} returns OK when Uvicorn runs.
+  \item \textbf{Upload path:} Valid fundus image $\rightarrow$ \texttt{upload\_id} $\rightarrow$ inference JSON with probabilities summing $\approx 1$.
+  \item \textbf{Guardrail:} Non-fundus image should yield HTTP~400 with explanatory detail.
+  \item \textbf{RAG:} Questions containing only non-English characters should return the English-only policy message (\texttt{ENGLISH\_ONLY\_MESSAGE}).
+  \item \textbf{Failover:} Simulate Groq 429 errors to validate backup key path if configured.
+\end{itemize}
+
+\section{Performance Considerations}
+First-call latency includes model loading (RetCLIP, CLIP guard, sentence encoder). Subsequent requests benefit from caching (inference cache; Streamlit resource caches). GPU acceleration improves throughput for batch evaluation but is optional for single-image API calls.
+
+\section{Ethical and Clinical Limitations}
+The system is a \textbf{research and education prototype}. It must not be marketed as a diagnostic device without appropriate validation, audit trails, and governance. Outputs include disclaimers in text post-processing, but responsibility remains with licensed clinicians for real patient decisions.
+
+\section{User Acceptance Test Scenarios (Illustrative)}
+Table~\ref{tab:uat} provides scripted scenarios suitable for demo videos, viva voce preparation, and structured evaluation sessions. Expected results reference current implementation behavior.
+
+\begin{longtable}{p{2.2cm} p{4.5cm} p{6.5cm}}
+  \caption{Representative UAT flows (expected outcomes).} \label{tab:uat} \\
+  \toprule
+  \textbf{ID} & \textbf{Steps} & \textbf{Expected} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{{\tablename\ \thetable{} -- continued}} \\
+  \toprule
+  \textbf{ID} & \textbf{Steps} & \textbf{Expected} \\
+  \midrule
+  \endhead
+  UAT-1 & Start services via \texttt{run-project.bat}; open UI on LAN IP. & Frontend loads; status check hits \texttt{/api/health}. \\
+  UAT-2 & Upload a valid fundus image; run analysis. & \texttt{upload\_id} returned; inference JSON lists probabilities for five DR classes. \\
+  UAT-3 & Upload a non-fundus photo (e.g., landscape). & HTTP~400 with fundus guard message; no inference on RetCLIP. \\
+  UAT-4 & Ask assistant: ``What is diabetic retinopathy?'' in English. & Grounded paragraph(s) with citations implied via retrieval; English output. \\
+  UAT-5 & Send a short non-English prompt. & \texttt{ENGLISH\_ONLY\_MESSAGE} policy text. \\
+  UAT-6 & Mention emergency visual symptoms (per \texttt{EMERGENCY\_PHRASES} in code). & Triage path surfaces urgent-care messaging before general education. \\
+  UAT-7 & Switch API base URL in settings to wrong port. & UI surfaces fetch error; teaches operator misconfiguration. \\
+  UAT-8 & Run \texttt{evaluate\_test\_dataset.py} on held-out split. & PNG reports saved under output folder for thesis figures. \\
+  \bottomrule
+\end{longtable}
+
+\section{Regression Checklist Before Submission}
+\begin{enumerate}[leftmargin=*]
+  \item Confirm \texttt{vectorstore/db\_faiss} exists on the submission machine (or document rebuild steps from source PDFs).
+  \item Verify \texttt{outputs/retclip\_train\_*/best\_model.pt} is included \emph{or} provide download instructions if size-excluded from ZIP.
+  \item Run \texttt{pip install -r requirements.txt} in a clean venv; record Python version.
+  \item Run \texttt{npm ci} (or \texttt{npm install}) inside the frontend folder; record Node LTS version.
+  \item Capture screenshots: dashboard, upload flow, probability chart, assistant chat, settings page.
+\end{enumerate}
+
+\section{Threats to Validity}
+\textbf{Internal validity:} Results depend heavily on preprocessing, class imbalance handling, and random seeds (if fixed). \textbf{External validity:} APTOS-trained models may not generalize to other camera systems, populations, or image resolutions. \textbf{Construct validity:} Automated metrics on text (BLEU/ROUGE) may not correlate with clinical usefulness; human evaluation remains gold-standard for RAG in medicine.
+
+% -----------------------------------------------------------------------------
+\chapter{Conclusion}
+\label{ch:concl}
+
+This report presented an integrated platform for diabetic retinopathy screening and knowledge-grounded assistance, grounded in the Fall~2025A FYP proposal (F25-109) and the actual codebase. RetCLIP-style fine-tuning utilities, a FastAPI service with fundus guardrails, and a FAISS+RAG assistant implement the proposal's dual-track vision. The generator choice moved from the proposal's Gemma-2 emphasis to \textbf{Groq-hosted Llama~3.3} for pragmatic API deployment, while retaining sentence-transformer embeddings consistent with dense retrieval best practices.
+
+Future work includes: tightening RAG evaluation with automated metrics; decoupling Streamlit caches from server code; adding AUROC reporting end-to-end from stored logits; hardening CORS and authentication for any public deployment; and exploring ensemble or calibration methods to meet or exceed the proposal's accuracy targets on APTOS.
+
+% -----------------------------------------------------------------------------
+\begin{thebibliography}{99}
+\bibitem{aptos}
+Asia Pacific Tele-Ophthalmology Society, ``APTOS 2019 Blindness Detection Dataset,'' Kaggle, 2019. Available: \url{https://www.kaggle.com/competitions/aptos2019-blindness-detection/data}
+
+\bibitem{retclip}
+Y. Qian et al., ``RetCLIP: A retinal image foundation model pre-trained with domain knowledge for diabetic retinopathy grading,'' arXiv:2405.14137, 2024.
+
+\bibitem{sbert}
+N. Reimers and I. Gurevych, ``Sentence-BERT: Sentence embeddings using Siamese BERT-networks,'' in \emph{Proc. EMNLP}, 2019, pp. 3982--3992.
+
+\bibitem{minilm}
+W. Wang et al., ``MiniLM: Deep self-attention distillation for task-agnostic compression of pre-trained Transformers,'' in \emph{Proc. NeurIPS}, 2020.
+
+\bibitem{gemma}
+Google DeepMind, ``Gemma 2'' model family documentation, Hugging Face, 2024. Available: \url{https://huggingface.co/google/gemma-2}
+
+\bibitem{raeff}
+S.-L. Yi et al., ``Diabetic retinopathy diagnosis based on RA-EfficientNet,'' \emph{Appl. Sci.}, vol.~11, no.~22, p.~11035, 2021.
+
+\bibitem{faiss}
+J. Johnson, M. Douze, and H. J\'egou, ``Billion-scale similarity search with GPUs,'' \emph{IEEE Trans. Big Data}, vol.~7, no.~3, pp.~535--547, 2019.
+
+\bibitem{idfpak}
+International Diabetes Federation, ``Diabetes Atlas: Pakistan,'' 2024. Available: \url{https://diabetesatlas.org/location/country/pakistan/}
+
+\bibitem{idfglobal}
+International Diabetes Federation, ``Global, regional, and country-level diabetes prevalence estimates for 2021 and projections for 2045,'' 2024.
+
+\bibitem{ada2025}
+American Diabetes Association, ``12. Retinopathy, neuropathy, and foot care: Standards of care in diabetes---2025,'' \emph{Diabetes Care}, vol.~48, Suppl.~1, 2025.
+
+\bibitem{aao2023}
+American Academy of Ophthalmology, ``Diabetic retinopathy preferred practice pattern,'' 2023.
+
+\bibitem{idfrec2025}
+International Diabetes Federation, ``Recommendations for diabetes management,'' 2025.
+
+\bibitem{whoblind}
+World Health Organization, ``Prevention of blindness from diabetes mellitus,'' 2020.
+
+\bibitem{groq}
+Groq Inc., ``GroqCloud / Llama API documentation,'' 2025. Available: \url{https://console.groq.com/docs}
+\end{thebibliography}
+
+% -----------------------------------------------------------------------------
+\appendix
+\chapter{Repository Layout (Indicative)}
+\begin{verbatim}
+repo-root/
+  backend/main.py          # FastAPI application
+  train.py                 # RetCLIP fine-tuning
+  inference.py             # RetCLIPInference + CLI
+  model.py                 # Architecture + checkpoint loader
+  dataset_loader.py        # APTOS-style PyTorch datasets
+  medibot.py               # RAG chains, prompts, optional Streamlit UI
+  hf_embeddings.py         # SentenceTransformer embedding factory
+  evaluate_test_dataset.py # Confusion matrices + metric plots
+  requirements.txt         # Python dependencies
+  outputs/retclip_train_*/ # Run artifacts (checkpoints, logs)
+  vectorstore/db_faiss/    # FAISS vector index files
+  New FrontEnd/clarity-vision-assistant/
+    src/lib/api.ts         # Typed client for REST API
+    src/routes/*.tsx       # Application pages
+  run-project.bat          # Windows launcher (backend + frontend)
+\end{verbatim}
+
+\chapter{Proposal Success Criteria Checklist}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{CV accuracy $\geq 85\%$ on APTOS:} Verify with \texttt{evaluate\_test\_dataset.py} outputs; document dataset version and splits.
+  \item \textbf{RAG satisfaction $\geq 80\%$:} Run structured user tests; archive questionnaires.
+  \item \textbf{Seamless web app:} Demonstrate upload $\rightarrow$ prediction $\rightarrow$ chat on LAN using \texttt{run-project.bat}.
+  \item \textbf{Reproducible code:} Ensure \texttt{README.md}, environment files, and checkpoint paths are consistent.
+\end{itemize}
+
+\chapter{Extended Discussion: CLIP, RetCLIP, and Guardrails}
+Contrastive Language--Image Pretraining (CLIP) learns a shared embedding space between natural-language prompts and natural images by maximizing agreement for true pairs and minimizing it for negatives across large web-scale collections. Medical adaptations must cope with domain shift: fundus photographs exhibit circular fields, specific color distributions, and lesion morphology unlike generic ImageNet-style photos. RetCLIP addresses this by incorporating ophthalmic text during pretraining, encouraging representations that respect clinical vocabulary. The backend's lightweight guardrail (\texttt{clip-ViT-B-32}) is \emph{not} the same module as the fine-tuned DR classifier; instead, it provides a fast pre-filter that reduces the chance of feeding chest radiographs or unrelated photos into a model specialized for retina. Operators should treat guardrail failures as informative UX events rather than as perfect security boundaries.
+
+\chapter{Sample cURL / REST Snippets (Manual API Tests)}
+\begin{verbatim}
+# Health
+curl -s http://127.0.0.1:8000/api/health
+
+# List checkpoints discovered under outputs/
+curl -s http://127.0.0.1:8000/api/models
+
+# Upload (replace path)
+curl -s -X POST -F "file=@C:/path/to/fundus.png" ^
+  http://127.0.0.1:8000/api/upload-image
+
+# Inference (replace UPLOAD_ID and optionally checkpoint_path JSON field)
+curl -s -X POST http://127.0.0.1:8000/api/inference ^
+  -H "Content-Type: application/json" ^
+  -d "{\"upload_id\":\"UPLOAD_ID\"}"
+
+# RAG query (used by SPA)
+curl -s -X POST http://127.0.0.1:8000/api/query-generation ^
+  -H "Content-Type: application/json" ^
+  -d "{\"message\":\"How often should people with diabetes get eye exams?\"}"
+\end{verbatim}
+
+\chapter{Glossary}
+\begin{description}[style=nextline,leftmargin=1.2cm]
+  \item[APTOS] Asia Pacific Tele-Ophthalmology Society; organiser of a public Kaggle DR grading competition whose label semantics inspire this codebase's five-class head.
+  \item[DR] Diabetic retinopathy---microvascular complication of diabetes affecting the retina.
+  \item[FAISS] Facebook AI Similarity Search---efficient library for nearest-neighbour retrieval in embedding spaces.
+  \item[Focal loss] Reweighted cross-entropy emphasizing hard, misclassified examples; implemented in \texttt{train.py}.
+  \item[Fundus image] Color photograph of the retina typically acquired through dilated-pupil or non-mydriatic imaging.
+  \item[MMR] Maximal Marginal Relevance---diversified retrieval objective used in \texttt{get\_rag\_chain}.
+  \item[RAG] Retrieval-Augmented Generation---condition LLM outputs on retrieved documents to improve grounding.
+  \item[RetCLIP] Retina-focused CLIP-style foundation model for DR grading (see citation).
+\end{description}
+
+\end{document}

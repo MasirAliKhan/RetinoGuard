@@ -1,0 +1,25 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+
+# Python artifacts
+outputs/
+vectorstore/
+
+# Large model/checkpoint files
+*.pt
+*.pth
+*.ckpt
+
+# Frontend artifacts
+New FrontEnd/clarity-vision-assistant/node_modules/
+New FrontEnd/clarity-vision-assistant/dist/
+New FrontEnd/clarity-vision-assistant/.tanstack/
+New FrontEnd/clarity-vision-assistant/.vinxi/
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
